@@ -1,13 +1,14 @@
 package controllers
 
 import (
-	"bytes"
-	"fmt"
-	"io/ioutil"
-	"net/http"
-	"time"
+    "bytes"
+    "fmt"
+    "io/ioutil"
+    "net/http"
+    "time"
 
-	"github.com/gin-gonic/gin"
+    "github.com/gin-gonic/gin"
+    "github.com/spf13/viper"
 )
 
 // VulnerabilityContext 表示发送给AI风险评估的漏洞上下文
@@ -55,21 +56,27 @@ type RiskAssessmentResponse struct {
 
 // PerformRiskAssessment 执行AI风险评估
 func PerformRiskAssessment(c *gin.Context) {
-	// 记录请求详情
-	fmt.Println("\n[AI风险评估] ================ 收到新请求 ================")
-	fmt.Printf("[AI风险评估] 请求方法: %s, 路径: %s\n", c.Request.Method, c.Request.URL.Path)
-	fmt.Printf("[AI风险评估] 请求头:\n")
-	for key, values := range c.Request.Header {
-		fmt.Printf("[AI风险评估]   %s: %s\n", key, values)
-	}
+    // 记录请求基本信息
+    fmt.Println("\n[AI风险评估] 收到新请求")
+    fmt.Printf("[AI风险评估] 方法: %s, 路径: %s\n", c.Request.Method, c.Request.URL.Path)
+
+    dev := viper.GetString("server.mode") == "development"
+    if dev {
+        fmt.Printf("[AI风险评估] 请求头:\n")
+        for key, values := range c.Request.Header {
+            fmt.Printf("[AI风险评估]   %s: %s\n", key, values)
+        }
+    }
 
 	// 尝试读取请求体
-	var rawBody []byte
-	if c.Request.Body != nil {
-		rawBody, _ = ioutil.ReadAll(c.Request.Body)
-		c.Request.Body = ioutil.NopCloser(bytes.NewBuffer(rawBody))
-		fmt.Printf("[AI风险评估] 原始请求体: %s\n", string(rawBody))
-	}
+    var rawBody []byte
+    if c.Request.Body != nil {
+        rawBody, _ = ioutil.ReadAll(c.Request.Body)
+        c.Request.Body = ioutil.NopCloser(bytes.NewBuffer(rawBody))
+        if dev {
+            fmt.Printf("[AI风险评估] 原始请求体: %s\n", string(rawBody))
+        }
+    }
 
 	// 解析JSON
 	var vulnContext VulnerabilityContext
@@ -123,7 +130,9 @@ func PerformRiskAssessment(c *gin.Context) {
 		Timestamp: time.Now(),
 	}
 
-	fmt.Println("[AI风险评估] ✅ 成功生成评估结果")
+    if dev {
+        fmt.Println("[AI风险评估] ✅ 成功生成评估结果")
+    }
 
 	// 返回标准格式的响应
 	c.JSON(http.StatusOK, gin.H{
@@ -131,7 +140,9 @@ func PerformRiskAssessment(c *gin.Context) {
 		"message": "success",
 		"data":    response,
 	})
-	fmt.Println("[AI风险评估] ================ 请求处理完成 ================\n")
+    if dev {
+        fmt.Println("[AI风险评估] 请求处理完成\n")
+    }
 }
 
 // calculateContextualScore 计算上下文风险分数

@@ -194,6 +194,25 @@ npm install
 npm run serve
 ```
 
+### 开发快速开始与常用命令
+
+- 后端常用命令：
+  - `go build ./...` 编译后端服务
+  - `go run main.go` 本地快速启动 API（在 `backend/` 目录下）
+  - `go test ./...` 运行所有单元测试
+  - `go vet ./...` 进行静态检查
+
+- 前端常用命令：
+  - `npm run serve` 本地开发调试
+  - `npm run build` 生产构建
+  - `npm run lint` 代码检查（若配置）
+
+- Docker 快速启动：
+  - `docker-compose up -d --build` 构建并启动全部服务
+
+- 代码风格与换行：
+  - 项目已提供 `.editorconfig` 与 `.gitattributes`，建议在 IDE 中启用对应支持，以确保缩进与换行在跨平台环境下保持一致。
+
 ## 贡献指南
 
 我们欢迎贡献！请遵循以下步骤：
@@ -208,4 +227,4 @@ npm run serve
 
 ## 许可证
 
-该项目采用 MIT 许可证 - 详情请参见 [LICENSE](LICENSE) 文件。 
+该项目采用 MIT 许可证 - 详情请参见 [LICENSE](LICENSE) 文件。

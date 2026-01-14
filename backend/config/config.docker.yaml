@@ -1,7 +1,7 @@
 # 服务器配置
 server:
   port: 8080
-  mode: release  # debug 或 release
+  mode: production  # development 或 production
   host: 0.0.0.0  # 监听所有网络接口
 
 # 数据库配置
@@ -26,10 +26,10 @@ log:
   max_age: 30    # 天
   max_backups: 10
 
-# JWT配置
-jwt:
-  secret: vulnark_jwt_secret_key_please_change_in_production
-  expiration: 86400  # 过期时间（秒）
+# 认证配置（统一键名）
+auth:
+  jwt_secret: vulnark_jwt_secret_key_please_change_in_production
+  token_expire: 24  # 过期时间（小时）
   issuer: vulnark
 
 # 上传配置
@@ -62,4 +62,4 @@ security:
   password_min_length: 8
   password_require_number: true
   password_require_letter: true
-  password_require_special: false 
+  password_require_special: false

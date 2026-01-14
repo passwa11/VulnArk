@@ -1,39 +1,59 @@
 package middleware
 
 import (
-	"errors"
-	"log"
-	"net/http"
-	"strings"
-	"time"
+    "errors"
+    "log"
+    "net/http"
+    "strings"
+    "time"
 
-	"github.com/dgrijalva/jwt-go"
-	"github.com/gin-gonic/gin"
-	"github.com/spf13/viper"
-	"github.com/vulnark/vulnark/models"
+    "github.com/golang-jwt/jwt/v4"
+    "github.com/gin-gonic/gin"
+    "github.com/spf13/viper"
+    "github.com/vulnark/vulnark/models"
 )
+
+func getJWTSecret() string {
+    s := viper.GetString("auth.jwt_secret")
+    if s == "" {
+        s = viper.GetString("jwt.secret")
+    }
+    return s
+}
+
+func getTokenExpireDuration() time.Duration {
+    hours := viper.GetInt("auth.token_expire")
+    if hours > 0 {
+        return time.Duration(hours) * time.Hour
+    }
+    secs := viper.GetInt("jwt.expiration")
+    if secs > 0 {
+        return time.Duration(secs) * time.Second
+    }
+    return 24 * time.Hour
+}
 
 // 自定义JWT声明结构
 type Claims struct {
-	UserID uint   `json:"user_id"`
-	Role   string `json:"role"`
-	jwt.StandardClaims
+    UserID uint   `json:"user_id"`
+    Role   string `json:"role"`
+    jwt.RegisteredClaims
 }
 
 // JWTAuthMiddleware JWT认证中间件
 func JWTAuthMiddleware() gin.HandlerFunc {
-	return func(c *gin.Context) {
-		// 获取Authorization头
-		authHeader := c.GetHeader("Authorization")
-		if authHeader == "" {
-			log.Printf("JWT认证失败: 请求中缺少Authorization头部")
-			c.JSON(http.StatusUnauthorized, gin.H{
-				"code":    401,
-				"message": "未提供认证token",
-			})
-			c.Abort()
-			return
-		}
+    return func(c *gin.Context) {
+        // 获取Authorization头
+        authHeader := c.GetHeader("Authorization")
+        if authHeader == "" {
+            log.Printf("JWT认证失败: 请求中缺少Authorization头部")
+            c.JSON(http.StatusUnauthorized, gin.H{
+                "code":    401,
+                "message": "未提供认证token",
+            })
+            c.Abort()
+            return
+        }
 
 		// 检查Authorization格式
 		parts := strings.SplitN(authHeader, " ", 2)
@@ -47,13 +67,15 @@ func JWTAuthMiddleware() gin.HandlerFunc {
 			return
 		}
 
-		// 解析token
-		token := parts[1]
-		if len(token) > 10 {
-			log.Printf("尝试解析JWT Token: %s...", token[:10])
-		} else {
-			log.Printf("尝试解析JWT Token: %s (令牌过短)", token)
-		}
+        // 解析token
+        token := parts[1]
+        if viper.GetString("server.mode") == "development" {
+            if len(token) > 10 {
+                log.Printf("尝试解析JWT Token前缀: %s...", token[:10])
+            } else {
+                log.Printf("尝试解析JWT Token: %s", token)
+            }
+        }
 
 		claims, err := ParseToken(token)
 		if err != nil {
@@ -78,7 +100,7 @@ func JWTAuthMiddleware() gin.HandlerFunc {
 		}
 
 		// 将用户信息存储在上下文中
-		log.Printf("JWT认证成功: UserID=%d, Role=%s", claims.UserID, claims.Role)
+        log.Printf("JWT认证成功: UserID=%d, Role=%s", claims.UserID, claims.Role)
 
 		// 同时设置userID和user_id以确保兼容性
 		c.Set("userID", claims.UserID)
@@ -90,24 +112,25 @@ func JWTAuthMiddleware() gin.HandlerFunc {
 
 // GenerateToken 生成JWT token
 func GenerateToken(user *models.User) (string, error) {
-	// 设置过期时间
-	expirationTime := time.Now().Add(time.Duration(viper.GetInt("auth.token_expire")) * time.Hour)
+    // 设置过期时间
+    expirationTime := time.Now().Add(getTokenExpireDuration())
 
-	// 创建JWT声明
-	claims := &Claims{
-		UserID: user.ID,
-		Role:   string(user.Role),
-		StandardClaims: jwt.StandardClaims{
-			ExpiresAt: expirationTime.Unix(),
-			Issuer:    "vulnark",
-		},
-	}
+    // 创建JWT声明
+    claims := &Claims{
+        UserID: user.ID,
+        Role:   string(user.Role),
+        RegisteredClaims: jwt.RegisteredClaims{
+            ExpiresAt: jwt.NewNumericDate(expirationTime),
+            Issuer:    "vulnark",
+            IssuedAt:  jwt.NewNumericDate(time.Now()),
+        },
+    }
 
 	// 使用声明创建token
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 
-	// 使用密钥对token进行签名
-	tokenString, err := token.SignedString([]byte(viper.GetString("auth.jwt_secret")))
+    // 使用密钥对token进行签名
+    tokenString, err := token.SignedString([]byte(getJWTSecret()))
 	if err != nil {
 		return "", err
 	}
@@ -117,14 +140,14 @@ func GenerateToken(user *models.User) (string, error) {
 
 // ParseToken 解析JWT token
 func ParseToken(tokenString string) (*Claims, error) {
-	// 解析token
-	token, err := jwt.ParseWithClaims(tokenString, &Claims{}, func(token *jwt.Token) (interface{}, error) {
-		// 验证签名算法
-		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
-			return nil, errors.New("意外的签名方法")
-		}
-		return []byte(viper.GetString("auth.jwt_secret")), nil
-	})
+    // 解析token
+    token, err := jwt.ParseWithClaims(tokenString, &Claims{}, func(token *jwt.Token) (interface{}, error) {
+        // 验证签名算法
+        if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
+            return nil, errors.New("意外的签名方法")
+        }
+        return []byte(getJWTSecret()), nil
+    })
 
 	if err != nil {
 		return nil, err

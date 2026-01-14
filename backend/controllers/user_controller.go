@@ -1,15 +1,15 @@
 package controllers
 
 import (
-	"log"
-	"net/http"
-	"time"
+    "log"
+    "net/http"
+    "time"
 
-	"github.com/gin-gonic/gin"
-	"github.com/vulnark/vulnark/middleware"
-	"github.com/vulnark/vulnark/models"
-	"github.com/vulnark/vulnark/utils"
-	"golang.org/x/crypto/bcrypt"
+    "github.com/gin-gonic/gin"
+    "github.com/vulnark/vulnark/middleware"
+    "github.com/vulnark/vulnark/models"
+    "github.com/vulnark/vulnark/utils"
+    "golang.org/x/crypto/bcrypt"
 )
 
 // UserController 用户控制器
@@ -31,8 +31,8 @@ func (uc *UserController) Login(c *gin.Context) {
 		return
 	}
 
-	// 打印登录尝试信息
-	log.Printf("用户尝试登录: username=%s, password=%s", loginForm.Username, loginForm.Password)
+    // 打印登录尝试信息（不记录密码）
+    log.Printf("用户尝试登录: username=%s", loginForm.Username)
 
 	var user models.User
 	if utils.DBType == "mysql" {
@@ -46,55 +46,19 @@ func (uc *UserController) Login(c *gin.Context) {
 		}
 	}
 
-	log.Printf("找到用户: ID=%d, username=%s, role=%s, 存储的密码哈希=%s",
-		user.ID, user.Username, user.Role, user.Password)
+    log.Printf("找到用户: ID=%d, username=%s, role=%s", user.ID, user.Username, user.Role)
 
-	// 特殊处理测试用户 - 为了方便测试
-	if loginForm.Username == "testadmin999" && loginForm.Password == "testpass123" {
-		log.Printf("开发测试账号登录 - 绕过密码验证")
+    // 移除测试后门登录
 
-		// 更新最后登录时间
-		user.LastLogin = time.Now()
-		utils.DB.Save(&user)
-
-		// 生成Token
-		token, err := middleware.GenerateToken(&user)
-		if err != nil {
-			log.Printf("生成Token失败: %v", err)
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"code":    500,
-				"message": "生成Token失败",
-				"error":   err.Error(),
-			})
-			return
-		}
-
-		log.Printf("测试账号登录成功，生成token: %s", token)
-		c.JSON(http.StatusOK, gin.H{
-			"code":    200,
-			"message": "登录成功",
-			"data": gin.H{
-				"token":     token,
-				"user_id":   user.ID,
-				"username":  user.Username,
-				"email":     user.Email,
-				"real_name": user.RealName,
-				"role":      user.Role,
-				"avatar":    user.Avatar,
-			},
-		})
-		return
-	}
-
-	// 验证密码
-	if !user.CheckPassword(loginForm.Password) {
-		log.Printf("密码验证失败")
-		c.JSON(http.StatusUnauthorized, gin.H{
-			"code":    401,
-			"message": "用户名或密码错误",
-		})
-		return
-	}
+    // 验证密码
+    if !user.CheckPassword(loginForm.Password) {
+        log.Printf("密码验证失败")
+        c.JSON(http.StatusUnauthorized, gin.H{
+            "code":    401,
+            "message": "用户名或密码错误",
+        })
+        return
+    }
 
 	// 更新最后登录时间
 	user.LastLogin = time.Now()
@@ -111,7 +75,7 @@ func (uc *UserController) Login(c *gin.Context) {
 		return
 	}
 
-	log.Printf("用户 %s 登录成功", user.Username)
+    log.Printf("用户 %s 登录成功", user.Username)
 	c.JSON(http.StatusOK, gin.H{
 		"code":    200,
 		"message": "登录成功",
@@ -164,45 +128,7 @@ func (uc *UserController) LoginV2(c *gin.Context) {
 	log.Printf("找到用户: ID=%d, username=%s, role=%s, 密码哈希长度=%d",
 		user.ID, user.Username, user.Role, len(user.Password))
 
-	// 特殊处理测试用户 - 为了方便测试
-	if loginForm.Username == "testadmin999" && loginForm.Password == "testpass123" {
-		log.Printf("开发测试账号登录 - 绕过密码验证")
-
-		// 更新最后登录时间（仅更新指定字段，避免密码再次加密）
-		now := time.Now()
-		utils.DB.Model(&user).UpdateColumns(map[string]interface{}{
-			"last_login": now,
-			"updated_at": now,
-		})
-
-		// 生成Token
-		token, err := middleware.GenerateToken(&user)
-		if err != nil {
-			log.Printf("生成Token失败: %v", err)
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"code":    500,
-				"message": "生成Token失败",
-				"error":   err.Error(),
-			})
-			return
-		}
-
-		log.Printf("测试账号登录成功")
-		c.JSON(http.StatusOK, gin.H{
-			"code":    200,
-			"message": "登录成功",
-			"data": gin.H{
-				"token":     token,
-				"user_id":   user.ID,
-				"username":  user.Username,
-				"email":     user.Email,
-				"real_name": user.RealName,
-				"role":      user.Role,
-				"avatar":    user.Avatar,
-			},
-		})
-		return
-	}
+    // 移除测试后门登录
 
 	// 验证密码
 	isValid := user.CheckPassword(loginForm.Password)
