@@ -58,13 +58,21 @@ docker-compose up -d
 
 ### 环境变量
 
-您可以在`docker-compose.yml`中修改以下环境变量：
+推荐通过根目录的`.env`文件进行配置（Docker Compose会自动读取）。可以先复制示例文件：
 
-- `DB_HOST`: 数据库主机名 (默认: mysql)
-- `DB_PORT`: 数据库端口 (默认: 3306)
-- `DB_USER`: 数据库用户名 (默认: vulnark)
-- `DB_PASSWORD`: 数据库密码 (默认: vulnark_password)
-- `DB_NAME`: 数据库名称 (默认: vulnark)
+```bash
+cp .env.example .env
+```
+
+可配置项：
+
+- `WEB_PORT`: 前端Web端口 (默认: 80)
+- `API_PORT`: 后端API端口 (默认: 8080)
+- `MYSQL_PORT`: 数据库端口 (默认: 3306)
+- `MYSQL_ROOT_PASSWORD`: MySQL root 密码 (默认: root_password)
+- `MYSQL_DATABASE`: 数据库名 (默认: vulnark)
+- `MYSQL_USER`: 数据库用户名 (默认: vulnark)
+- `MYSQL_PASSWORD`: 数据库密码 (默认: vulnark_password)
 
 ### 端口映射
 

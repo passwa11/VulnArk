@@ -34,13 +34,6 @@ fi
 echo -e "${YELLOW}创建必要的目录...${NC}"
 mkdir -p ./logs ./uploads ./mysql/init
 
-# 确保文件权限正确
-echo -e "${YELLOW}设置文件权限...${NC}"
-chmod +x ./backend/Dockerfile
-chmod +x ./frontend/Dockerfile
-chmod +x ./deploy.sh
-chmod +x -R ./mysql
-
 # 复制Docker配置文件
 echo -e "${YELLOW}配置后端...${NC}"
 echo -e "${GREEN}后端配置已准备就绪${NC}"
@@ -48,6 +41,10 @@ echo -e "${GREEN}后端配置已准备就绪${NC}"
 # 询问是否需要自定义端口配置
 echo -e "${YELLOW}是否需要自定义端口配置? (y/n)${NC}"
 read -r customize_ports
+
+web_port=80
+api_port=8080
+db_port=3306
 
 if [[ "$customize_ports" == "y" ]]; then
     echo -e "${YELLOW}请输入前端Web端口 (默认: 80):${NC}"
@@ -61,12 +58,7 @@ if [[ "$customize_ports" == "y" ]]; then
     echo -e "${YELLOW}请输入数据库端口 (默认: 3306):${NC}"
     read -r db_port
     db_port=${db_port:-3306}
-    
-    # 修改docker-compose.yml中的端口配置
-    sed -i "s/- \"80:80\"/- \"$web_port:80\"/" docker-compose.yml
-    sed -i "s/- \"8080:8080\"/- \"$api_port:8080\"/" docker-compose.yml
-    sed -i "s/- \"3306:3306\"/- \"$db_port:3306\"/" docker-compose.yml
-    
+
     echo -e "${GREEN}端口配置已更新${NC}"
 else
     echo -e "${GREEN}将使用默认端口配置:${NC}"
@@ -79,30 +71,26 @@ fi
 echo -e "${YELLOW}是否要自定义数据库配置? (y/n)${NC}"
 read -r customize_db
 
+db_root_password="root_password"
+db_name="vulnark"
+db_user="vulnark"
+db_password="vulnark_password"
+
 if [[ "$customize_db" == "y" ]]; then
     echo -e "${YELLOW}请输入MySQL root密码:${NC}"
-    read -r db_root_password
+    read -rs db_root_password
+    echo
     
     echo -e "${YELLOW}请输入VulnArk数据库用户名:${NC}"
     read -r db_user
     
     echo -e "${YELLOW}请输入VulnArk数据库密码:${NC}"
-    read -r db_password
+    read -rs db_password
+    echo
     
     echo -e "${YELLOW}请输入VulnArk数据库名:${NC}"
     read -r db_name
-    
-    # 修改docker-compose.yml中的数据库配置
-    sed -i "s/MYSQL_ROOT_PASSWORD=root_password/MYSQL_ROOT_PASSWORD=$db_root_password/" docker-compose.yml
-    sed -i "s/MYSQL_DATABASE=vulnark/MYSQL_DATABASE=$db_name/" docker-compose.yml
-    sed -i "s/MYSQL_USER=vulnark/MYSQL_USER=$db_user/" docker-compose.yml
-    sed -i "s/MYSQL_PASSWORD=vulnark_password/MYSQL_PASSWORD=$db_password/" docker-compose.yml
-    
-    # 同时更新后端服务的环境变量
-    sed -i "s/DB_USER=vulnark/DB_USER=$db_user/" docker-compose.yml
-    sed -i "s/DB_PASSWORD=vulnark_password/DB_PASSWORD=$db_password/" docker-compose.yml
-    sed -i "s/DB_NAME=vulnark/DB_NAME=$db_name/" docker-compose.yml
-    
+
     echo -e "${GREEN}数据库配置已更新${NC}"
 else
     echo -e "${GREEN}将使用默认数据库配置:${NC}"
@@ -111,6 +99,17 @@ else
     echo "  用户名: vulnark"
     echo "  密码: vulnark_password"
 fi
+
+# 生成环境变量文件（Docker Compose自动读取 .env）
+cat > .env <<EOF
+WEB_PORT=$web_port
+API_PORT=$api_port
+MYSQL_PORT=$db_port
+MYSQL_ROOT_PASSWORD=$db_root_password
+MYSQL_DATABASE=$db_name
+MYSQL_USER=$db_user
+MYSQL_PASSWORD=$db_password
+EOF
 
 # 开始构建和部署
 echo -e "${YELLOW}开始构建和部署VulnArk...${NC}"
@@ -131,10 +130,7 @@ if [ $? -eq 0 ]; then
     else
         host_ip="localhost"
     fi
-    
-    web_port=$(grep -o '"[0-9]*:80"' docker-compose.yml | grep -o '[0-9]*' || echo "80")
-    api_port=$(grep -o '"[0-9]*:8080"' docker-compose.yml | grep -o '[0-9]*' || echo "8080")
-    
+
     echo -e "${GREEN}前端访问地址: http://$host_ip:$web_port${NC}"
     echo -e "${GREEN}API访问地址: http://$host_ip:$web_port/api${NC}"
     echo -e "${YELLOW}默认管理员账号:${NC}"

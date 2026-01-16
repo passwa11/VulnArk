@@ -156,7 +156,7 @@ VulnArk 采用微服务架构，主要包含三个组件：
 
 VulnArk 可以通过多种方式进行配置：
 
-1. **环境变量**：在 docker-compose.yml 中设置
+1. **环境变量**：通过根目录的`.env`（Docker Compose自动读取）
 2. **配置文件**：修改 backend/config/config.yaml
 3. **数据库设置**：存储在数据库中的系统设置
 
@@ -177,6 +177,11 @@ VulnArk 可以通过多种方式进行配置：
 - Go 1.18+
 - Node.js 16+
 - MySQL 8.0+
+
+### 代码质量检查
+
+- Linux/macOS: `./scripts/ci.sh`
+- Windows PowerShell: `powershell -ExecutionPolicy Bypass -File .\\scripts\\ci.ps1`
 
 ### 设置开发环境
 
