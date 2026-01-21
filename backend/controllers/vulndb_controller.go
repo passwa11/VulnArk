@@ -624,21 +624,26 @@ func (v *VulnDBController) BatchImportVulnDBEntries(c *gin.Context) {
 
 	if isJSON {
 		// 处理JSON文件
-		var vulnDBList []struct {
-			CVE              string  `json:"cve"`
-			CWE              string  `json:"cwe"`
-			Title            string  `json:"title"`
-			Description      string  `json:"description"`
-			Severity         string  `json:"severity"`
-			CVSS             float64 `json:"cvss"`
-			AffectedSystems  string  `json:"affected_systems"`
-			AffectedVersions string  `json:"affected_versions"`
-			Solution         string  `json:"solution"`
-			References       string  `json:"references"`
-			Tags             string  `json:"tags"`
-			ExploitAvailable bool    `json:"exploit_available"`
-			PublishedDate    string  `json:"published_date"`
+		type importVulnDBItem struct {
+			CVE              string          `json:"cve"`
+			CWE              string          `json:"cwe"`
+			Title            string          `json:"title"`
+			Description      string          `json:"description"`
+			Severity         string          `json:"severity"`
+			CVSS             json.RawMessage `json:"cvss"`
+			AffectedSystems  string          `json:"affected_systems"`
+			AffectedVersions string          `json:"affected_versions"`
+			AffectedProducts []string        `json:"affected_products"`
+			Solution         string          `json:"solution"`
+			Remediation      string          `json:"remediation"`
+			References       json.RawMessage `json:"references"`
+			Tags             json.RawMessage `json:"tags"`
+			ExploitAvailable bool            `json:"exploit_available"`
+			PublishedDate    string          `json:"published_date"`
+			LastModifiedDate string          `json:"last_modified_date"`
 		}
+
+		var vulnDBList []importVulnDBItem
 
 		decoder := json.NewDecoder(openedFile)
 		if err := decoder.Decode(&vulnDBList); err != nil {
@@ -653,8 +658,51 @@ func (v *VulnDBController) BatchImportVulnDBEntries(c *gin.Context) {
 
 		// 批量创建漏洞库条目
 		for i, vulnData := range vulnDBList {
+			normalizeSeverity := func(s string) string {
+				return strings.ToLower(strings.TrimSpace(s))
+			}
+
+			parseFloat := func(raw json.RawMessage) float64 {
+				if len(raw) == 0 {
+					return 0
+				}
+				var asNumber float64
+				if err := json.Unmarshal(raw, &asNumber); err == nil {
+					return asNumber
+				}
+				var asString string
+				if err := json.Unmarshal(raw, &asString); err == nil {
+					if v, err := strconv.ParseFloat(strings.TrimSpace(asString), 64); err == nil {
+						return v
+					}
+				}
+				return 0
+			}
+
+			parseStringOrArray := func(raw json.RawMessage) string {
+				if len(raw) == 0 {
+					return ""
+				}
+				var asString string
+				if err := json.Unmarshal(raw, &asString); err == nil {
+					return strings.TrimSpace(asString)
+				}
+				var asArray []string
+				if err := json.Unmarshal(raw, &asArray); err == nil {
+					parts := make([]string, 0, len(asArray))
+					for _, item := range asArray {
+						item = strings.TrimSpace(item)
+						if item != "" {
+							parts = append(parts, item)
+						}
+					}
+					return strings.Join(parts, ",")
+				}
+				return ""
+			}
+
 			// 验证必填字段
-			if vulnData.Title == "" || vulnData.Description == "" || vulnData.Severity == "" {
+			if strings.TrimSpace(vulnData.Title) == "" || strings.TrimSpace(vulnData.Description) == "" || strings.TrimSpace(vulnData.Severity) == "" {
 				msg := fmt.Sprintf("记录 #%d 缺少必填字段", i+1)
 				result.Failed++
 				result.FailedDetails = append(result.FailedDetails, msg)
@@ -686,22 +734,46 @@ func (v *VulnDBController) BatchImportVulnDBEntries(c *gin.Context) {
 				publishedDate = now
 			}
 
+			updatedDate := now
+			if vulnData.LastModifiedDate != "" {
+				if d, err := time.Parse("2006-01-02", vulnData.LastModifiedDate); err == nil {
+					updatedDate = d
+				}
+			}
+
+			affectedSystems := strings.TrimSpace(vulnData.AffectedSystems)
+			if affectedSystems == "" && len(vulnData.AffectedProducts) > 0 {
+				parts := make([]string, 0, len(vulnData.AffectedProducts))
+				for _, p := range vulnData.AffectedProducts {
+					p = strings.TrimSpace(p)
+					if p != "" {
+						parts = append(parts, p)
+					}
+				}
+				affectedSystems = strings.Join(parts, ",")
+			}
+
+			solution := strings.TrimSpace(vulnData.Solution)
+			if solution == "" {
+				solution = strings.TrimSpace(vulnData.Remediation)
+			}
+
 			// 创建漏洞库对象
 			vulnDBEntry := models.VulnDB{
 				CVE:              vulnData.CVE,
 				CWE:              vulnData.CWE,
 				Title:            vulnData.Title,
 				Description:      vulnData.Description,
-				Severity:         models.Severity(vulnData.Severity),
-				CVSS:             vulnData.CVSS,
-				AffectedSystems:  vulnData.AffectedSystems,
+				Severity:         models.Severity(normalizeSeverity(vulnData.Severity)),
+				CVSS:             parseFloat(vulnData.CVSS),
+				AffectedSystems:  affectedSystems,
 				AffectedVersions: vulnData.AffectedVersions,
-				Solution:         vulnData.Solution,
-				References:       vulnData.References,
-				Tags:             vulnData.Tags,
+				Solution:         solution,
+				References:       parseStringOrArray(vulnData.References),
+				Tags:             parseStringOrArray(vulnData.Tags),
 				ExploitAvailable: vulnData.ExploitAvailable,
 				PublishedDate:    publishedDate,
-				UpdatedDate:      now,
+				UpdatedDate:      updatedDate,
 				CreatedAt:        now,
 				UpdatedAt:        now,
 			}
@@ -757,6 +829,16 @@ func (v *VulnDBController) BatchImportVulnDBEntries(c *gin.Context) {
 			getSafeString := func(record []string, headerMap map[string]int, field string) string {
 				if idx, ok := headerMap[field]; ok && idx < len(record) {
 					return strings.TrimSpace(record[idx])
+				}
+				return ""
+			}
+
+			firstNonEmpty := func(values ...string) string {
+				for _, v := range values {
+					v = strings.TrimSpace(v)
+					if v != "" {
+						return v
+					}
 				}
 				return ""
 			}
@@ -818,11 +900,11 @@ func (v *VulnDBController) BatchImportVulnDBEntries(c *gin.Context) {
 				CWE:              cwe,
 				Title:            title,
 				Description:      description,
-				Severity:         models.Severity(severity),
+				Severity:         models.Severity(strings.ToLower(strings.TrimSpace(severity))),
 				CVSS:             cvss,
-				AffectedSystems:  getSafeString(record, headerMap, "affected_systems"),
+				AffectedSystems:  firstNonEmpty(getSafeString(record, headerMap, "affected_systems"), getSafeString(record, headerMap, "affected_products")),
 				AffectedVersions: getSafeString(record, headerMap, "affected_versions"),
-				Solution:         getSafeString(record, headerMap, "solution"),
+				Solution:         firstNonEmpty(getSafeString(record, headerMap, "solution"), getSafeString(record, headerMap, "remediation")),
 				References:       getSafeString(record, headerMap, "references"),
 				Tags:             getSafeString(record, headerMap, "tags"),
 				ExploitAvailable: exploitAvailable,
@@ -850,7 +932,13 @@ func (v *VulnDBController) BatchImportVulnDBEntries(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{
 		"code":    200,
-		"message": "批量导入漏洞库条目完成",
-		"data":    result,
+		"message": fmt.Sprintf("导入完成，成功: %d, 失败: %d", result.Success, result.Failed),
+		"success": result.Success > 0 && result.Failed == 0,
+		"data": gin.H{
+			"success":        result.Success,
+			"failed":         result.Failed,
+			"failed_details": result.FailedDetails,
+			"imported":       result.Success,
+		},
 	})
 }

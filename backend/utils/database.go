@@ -69,7 +69,7 @@ func initMysql() {
 			}
 			DB.Close()
 		}
-		
+
 		log.Printf("数据库连接失败 (尝试 %d/%d): %v", i+1, retryCount, err)
 		if i < retryCount-1 {
 			log.Printf("等待 %v 后重试...", retryInterval)
@@ -90,7 +90,7 @@ func initMysql() {
 	if maxOpenConns == 0 {
 		maxOpenConns = 100
 	}
-	
+
 	DB.DB().SetMaxIdleConns(maxIdleConns)
 	DB.DB().SetMaxOpenConns(maxOpenConns)
 	DB.DB().SetConnMaxLifetime(time.Hour)

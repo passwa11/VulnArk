@@ -10,6 +10,11 @@ cd "$(dirname "$0")/.."
   go test ./...
 )
 
+if ! command -v npm >/dev/null 2>&1; then
+  echo "npm not found, skip frontend checks"
+  exit 0
+fi
+
 (
   cd frontend
   npm ci

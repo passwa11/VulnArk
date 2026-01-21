@@ -5,6 +5,9 @@ Thumbs.db
 # 编辑器与IDE文件
 .idea/
 .vscode/
+!.vscode/launch.json
+!.vscode/tasks.json
+!.vscode/settings.json
 *.swp
 *.swo
 

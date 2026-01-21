@@ -345,12 +345,30 @@ export default {
         loading.value = true
         const response = await batchImportAssets(formData)
         
-        if (response.success) {
-          ElMessage.success(`成功导入 ${response.data.successCount || 0} 条数据`)
+        const successCount = response?.data?.successCount ?? 0
+        const failCount = response?.data?.failCount ?? 0
+        const errors = response?.data?.errors ?? []
+
+        if (successCount > 0 && failCount === 0) {
+          ElMessage.success(`成功导入 ${successCount} 条数据`)
+          importDialogVisible.value = false
+          getList()
+          return
+        }
+
+        if (successCount > 0 && failCount > 0) {
+          ElMessage.warning(`导入完成：成功${successCount}条，失败${failCount}条`)
           importDialogVisible.value = false
           getList()
         } else {
-          ElMessage.warning(response.message || '部分数据导入失败，请检查数据格式')
+          ElMessage.error(`导入失败：失败${failCount}条`)
+        }
+
+        if (errors.length > 0) {
+          ElMessageBox.alert(errors.slice(0, 50).join('\n'), '导入失败详情', {
+            type: successCount > 0 ? 'warning' : 'error',
+            confirmButtonText: '知道了'
+          })
         }
       } catch (error) {
         console.error('批量导入失败:', error)

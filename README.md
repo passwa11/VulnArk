@@ -183,6 +183,12 @@ VulnArk 可以通过多种方式进行配置：
 - Linux/macOS: `./scripts/ci.sh`
 - Windows PowerShell: `powershell -ExecutionPolicy Bypass -File .\\scripts\\ci.ps1`
 
+### 调试（断点）
+
+- 后端（Go）：使用运行配置 `Backend (Go)` 直接启动调试
+- 前端（Vue）：使用运行配置 `Frontend (Chrome)`，会自动执行 `npm run serve` 并打开浏览器调试
+- 全栈：使用 `Full Stack (Backend + Frontend)`
+
 ### 设置开发环境
 
 1. **后端开发**：

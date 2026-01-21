@@ -318,12 +318,30 @@ export default {
         formData.append('file', fileList.value[0].raw)
         
         const response = await batchImportVulnDB(formData)
-        if (response.code === 200) {
-          ElMessage.success(`成功导入${response.data.imported || 0}条记录`)
+        const success = response?.data?.success ?? response?.data?.imported ?? 0
+        const failed = response?.data?.failed ?? 0
+        const failedDetails = response?.data?.failed_details ?? []
+
+        if (success > 0 && failed === 0) {
+          ElMessage.success(`成功导入${success}条记录`)
+          importVisible.value = false
+          getList() // 刷新列表
+          return
+        }
+
+        if (success > 0 && failed > 0) {
+          ElMessage.warning(`导入完成：成功${success}条，失败${failed}条`)
           importVisible.value = false
           getList() // 刷新列表
         } else {
-          ElMessage.error(response.message || '导入失败')
+          ElMessage.error(`导入失败：失败${failed}条`)
+        }
+
+        if (failedDetails.length > 0) {
+          ElMessageBox.alert(failedDetails.slice(0, 50).join('\n'), '导入失败详情', {
+            type: success > 0 ? 'warning' : 'error',
+            confirmButtonText: '知道了'
+          })
         }
       } catch (error) {
         console.error('导入漏洞库条目失败:', error)

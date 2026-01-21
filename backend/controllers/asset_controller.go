@@ -627,23 +627,30 @@ func (a *AssetController) BatchImportAssets(c *gin.Context) {
 			}
 
 			// 确保行中有足够的字段
-			if len(record) < 5 {
+			if len(record) < 3 {
 				failCount++
 				errors = append(errors, fmt.Sprintf("第%d行数据不完整", i+1))
 				continue
 			}
 
+			get := func(idx int) string {
+				if idx >= 0 && idx < len(record) {
+					return strings.TrimSpace(record[idx])
+				}
+				return ""
+			}
+
 			// 创建资产对象
 			asset := models.Asset{
-				Name:        record[0],
-				IPAddress:   record[1],                                  // IP地址
-				Identifier:  fmt.Sprintf("%s_%s", record[0], record[1]), // 使用名称和IP作为标识符
-				Type:        models.AssetType(record[3]),                // 资产类型
-				Department:  record[4],                                  // 部门
-				Owner:       record[5],                                  // 负责人
-				Status:      models.AssetStatus(record[6]),              // 状态
-				Importance:  models.AssetImportance(record[7]),          // 重要性/风险等级
-				Description: record[8],                                  // 描述
+				Name:        get(0),
+				IPAddress:   get(1),                               // IP地址
+				Identifier:  fmt.Sprintf("%s_%s", get(0), get(1)), // 使用名称和IP作为标识符
+				Type:        models.AssetType(get(3)),             // 资产类型
+				Department:  get(4),                               // 部门
+				Owner:       get(5),                               // 负责人
+				Status:      models.AssetStatus(get(6)),           // 状态
+				Importance:  models.AssetImportance(get(7)),       // 重要性/风险等级
+				Description: get(8),                               // 描述
 			}
 
 			assets = append(assets, asset)
@@ -752,7 +759,7 @@ func (a *AssetController) BatchImportAssets(c *gin.Context) {
 			"fileSize":     file.Size,
 		},
 		"message": fmt.Sprintf("成功导入%d条数据，失败%d条", successCount, failCount),
-		"success": true,
+		"success": successCount > 0 && failCount == 0,
 	})
 }
 
